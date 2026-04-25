@@ -1,8 +1,8 @@
 # AGENTS.md
 
-macos-style desktop environment on the web. next.js, react, tailwind. local-only by default — notes/photos persist in localStorage, the messages app calls braintrust for chat.
+macos-style desktop environment on the web. next.js, react, tailwind. fully local — notes/photos persist in localStorage, the messages app uses a canned-response stub at `app/api/chat/route.ts`.
 
-forked from [alanagoyal/alanagoyal](https://github.com/alanagoyal/alanagoyal); the supabase backend has been stripped in favor of seed data + browser storage.
+forked from [alanagoyal/alanagoyal](https://github.com/alanagoyal/alanagoyal); supabase + braintrust were stripped in favor of seed data, browser storage, and offline stubs. swap stubs for real services where it matters to you.
 
 this file captures the patterns and conventions that matter most when working in this codebase. it should grow as new patterns emerge and stay trimmed as old ones become obvious.
 

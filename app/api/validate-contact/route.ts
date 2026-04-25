@@ -1,4 +1,3 @@
-import { initLogger, invoke, wrapTraced } from "braintrust";
 import { NextRequest, NextResponse } from "next/server";
 import {
   applyRateLimitHeaders,
@@ -21,11 +20,28 @@ const VALIDATE_RATE_LIMIT_IP = {
   windowMs: 60_000,
 } as const;
 
-initLogger({
-  projectName: "messages",
-  apiKey: process.env.BRAINTRUST_API_KEY,
-  asyncFlush: true,
-});
+// A name is anything that looks like a person's name: letters (incl. accents),
+// spaces, apostrophes, periods, and hyphens. 1–80 chars after trim.
+// Replace this with a real LLM check (or your own validator) if you need more
+// nuanced filtering.
+const NAME_PATTERN = /^[\p{L}][\p{L}\p{M}'\-. ]{0,79}$/u;
+
+function validateName(name: string): { validation: boolean; reason?: string } {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) {
+    return { validation: false, reason: "Name is required." };
+  }
+  if (trimmed.length > 80) {
+    return { validation: false, reason: "Name must be 80 characters or fewer." };
+  }
+  if (!NAME_PATTERN.test(trimmed)) {
+    return {
+      validation: false,
+      reason: "Name should only contain letters, spaces, hyphens, apostrophes, or periods.",
+    };
+  }
+  return { validation: true };
+}
 
 export async function POST(req: NextRequest) {
   const identity = getClientIdentity(req);
@@ -79,10 +95,7 @@ export async function POST(req: NextRequest) {
     if (!parsedBody.ok) {
       if (parsedBody.reason === "too_large") {
         return jsonResponse(
-          {
-            validation: false,
-            error: "Request body too large",
-          },
+          { validation: false, error: "Request body too large" },
           { status: 413 }
         );
       }
@@ -100,62 +113,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const normalizedName = name.trim();
-    if (normalizedName.length < 1 || normalizedName.length > 80) {
-      return jsonResponse(
-        {
-          validation: false,
-          error: "name must be between 1 and 80 characters",
-        },
-        { status: 400 }
-      );
-    }
-
-    const data = await handleRequest(normalizedName);
-    if (!isValidationResponse(data)) {
-      return jsonResponse(
-        {
-          validation: false,
-          error: "Validation service returned an unexpected response",
-        },
-        { status: 502 }
-      );
-    }
-    return jsonResponse(data);
-
+    return jsonResponse(validateName(name));
   } catch (error) {
-    console.error("Error in API route:", error);
+    console.error("Error in validate-contact route:", error);
     return jsonResponse(
-      {
-        validation: false,
-        error: String(error),
-      },
+      { validation: false, error: String(error) },
       { status: 500 }
     );
   }
 }
-
-function isValidationResponse(
-  value: unknown
-): value is { validation: boolean; reason?: string } {
-  if (!value || typeof value !== "object") return false;
-  const maybeValidation = (value as { validation?: unknown }).validation;
-  return typeof maybeValidation === "boolean";
-}
-
-const handleRequest = wrapTraced(async function handleRequest(name: string) {
-  try {
-    const result = await invoke({
-      projectName: "messages",
-      slug: "validate-name-317c",
-      input: {
-        name,
-      },
-      stream: false,
-    });
-    return result;
-  } catch (error) {
-    console.error("Error in handleRequest:", error);
-    throw error;
-  }
-});
